@@ -26,4 +26,4 @@ Breaking changes: add `!` after the type or a `BREAKING CHANGE:` footer.
 
 ## Questions
 
-Open an issue or email [[author_email]].
+Open an issue or email code@rollik.me.
