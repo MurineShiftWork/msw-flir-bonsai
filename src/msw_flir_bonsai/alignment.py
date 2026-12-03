@@ -11,22 +11,26 @@ Two alignment channels are available:
    frame resolution, providing a per-frame trial tag without needing a barcode.
 
 The GPIO column is the camera's line status bitmask; both channels read one
-line from it, selected by ``line_bit`` (default 31, the FlyCapture barcode
-input). For Spinnaker recordings pass the bit of the wired line.
+line from it, selected by ``line_bit``. Without one, the bit follows the camera's
+driver: bit 31 on FlyCapture, bit 0 (Line0) on Spinnaker. A camera loaded with
+``load_session`` brings its driver from its ``.camera.json``; for a bare
+DataFrame pass ``driver``, else FlyCapture is assumed (all recordings made
+before the metadata file).
 
 Typical workflow::
 
     from msw_flir_bonsai.alignment import align_barcodes, align_ttl_edges
+    from msw_flir_bonsai.readers import load_session
 
     # --- barcode alignment ---
-    cam_df = preprocess_camera_csv("cam1.csv")
+    cam = load_session(acqdir, load=True).cameras["top.0"]
     bpod_barcodes = [...]  # list of (time_s, barcode_int) from Bpod events
-    cam_barcodes = extract_camera_barcodes(cam_df, barcode_config, line_bit=31)
+    cam_barcodes = extract_camera_barcodes(cam, barcode_config)
     offset_s = align_barcodes(bpod_barcodes, cam_barcodes)
 
     # --- TTL-edge alignment (when barcode is absent/incomplete) ---
     bpod_trial_times = [...]  # list of trial-start times in Bpod clock
-    offset_s = align_ttl_edges(cam_df, bpod_trial_times)
+    offset_s = align_ttl_edges(cam, bpod_trial_times)
 """
 
 from __future__ import annotations
@@ -36,7 +40,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from msw_flir_bonsai.timestamps import FLYCAP_BARCODE_LINE_BIT, line_state
+from msw_flir_bonsai.readers.session import LEGACY_DRIVER
+from msw_flir_bonsai.timestamps import barcode_line_bit, line_state
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -65,12 +70,27 @@ def _frames_of(obj: Any) -> pd.DataFrame:
     return frames
 
 
+def _line_bit(obj: Any, line_bit: int | None, driver: str | None) -> int:
+    """``line_bit`` if given, else the barcode bit of the camera's driver.
+
+    The driver is ``driver`` if given, else the one a ``FlirCamera`` recorded, else
+    FlyCapture (recordings without metadata were all FlyCapture).
+    """
+    if line_bit is not None:
+        return line_bit
+    if driver is None:
+        recorded = getattr(obj, "driver", None)
+        driver = recorded() if callable(recorded) else LEGACY_DRIVER
+    return barcode_line_bit(driver)
+
+
 def extract_camera_barcodes(
     df: pd.DataFrame | FlirCamera,
     barcode_config: BarcodeConfig | None = None,
     *,
     gpio_col: str = "gpio_state",
-    line_bit: int = FLYCAP_BARCODE_LINE_BIT,
+    line_bit: int | None = None,
+    driver: str | None = None,
     inverted: bool = False,
 ) -> list[tuple[float, int]]:
     """Decode the barcodes on one camera GPIO line to the values Bpod sent.
@@ -89,8 +109,10 @@ def extract_camera_barcodes(
             ``barcodes:``, or the task's barcode settings). None uses the ttl-barcoder
             defaults, with a warning.
         gpio_col: Column name holding the line status bitmask.
-        line_bit: Bit of the barcode line in *gpio_col* (31 on FlyCapture; the
-            Spinnaker bit depends on the wiring).
+        line_bit: Bit of the barcode line in *gpio_col*. None: the bit of the
+            camera's driver (31 FlyCapture, 0 Spinnaker).
+        driver: ``flycap`` or ``spinnaker``, for a DataFrame without metadata;
+            a ``FlirCamera`` brings its own.
         inverted: The line reads low while the Bpod output is high.
 
     Returns:
@@ -102,6 +124,7 @@ def extract_camera_barcodes(
     from ttl_barcoder.core.barcode_ttl import BarcodeTTL
     from ttl_barcoder.core.config import BarcodeConfig
 
+    line_bit = _line_bit(df, line_bit, driver)
     df = _frames_of(df)
     if gpio_col not in df.columns:
         raise KeyError(
@@ -198,12 +221,13 @@ def align_barcodes(
 
 
 def align_ttl_edges(
-    cam_df: pd.DataFrame,
+    cam_df: pd.DataFrame | FlirCamera,
     bpod_event_times_s: Sequence[float],
     gpio_col: str = "gpio_state",
     max_offset_search_s: float = 60.0,
     min_matches: int = 5,
-    line_bit: int = FLYCAP_BARCODE_LINE_BIT,
+    line_bit: int | None = None,
+    driver: str | None = None,
 ) -> float:
     """Estimate camera-to-Bpod offset by matching TTL rising edges.
 
@@ -212,16 +236,21 @@ def align_ttl_edges(
     the two edge sequences to find the best time offset.
 
     Args:
-        cam_df: Preprocessed camera DataFrame.
+        cam_df: Preprocessed camera DataFrame, or a ``FlirCamera`` from
+            ``load_session(..., load=True)``.
         bpod_event_times_s: Trial event times (e.g. trial-start) in Bpod clock.
         gpio_col: Camera GPIO column name (line status bitmask).
         max_offset_search_s: Maximum |offset| to consider during search.
         min_matches: Minimum number of matching edges required.
-        line_bit: Bit of the TTL line in *gpio_col* (31 on FlyCapture).
+        line_bit: Bit of the TTL line in *gpio_col*. None: the bit of the camera's
+            driver (31 FlyCapture, 0 Spinnaker).
+        driver: ``flycap`` or ``spinnaker``, for a DataFrame without metadata.
 
     Returns:
         ``offset_s`` such that ``bpod_time = camera_time + offset_s``.
     """
+    line_bit = _line_bit(cam_df, line_bit, driver)
+    cam_df = _frames_of(cam_df)
     gpio = line_state(cam_df[gpio_col].to_numpy(), line_bit)
     ts = cam_df["timestamp_s"].to_numpy()
     rising_idx = np.where((gpio[1:] == 1) & (gpio[:-1] == 0))[0] + 1

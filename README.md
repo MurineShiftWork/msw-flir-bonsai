@@ -172,7 +172,7 @@ Each Bonsai workflow creates a session directory and writes:
 
 | Column | Description |
 |---|---|
-| `gpio_state` | Line status bitmask; FlyCapture barcode/TTL input is bit 31 |
+| `gpio_state` | Line status bitmask; barcode/TTL input is bit 31 (FlyCapture) or bit 0 (Spinnaker, Line0) |
 | `timestamp_raw` | FlyCapture: packed cycle timer (wraps every 128 s). Spinnaker: nanoseconds |
 | `frame_counter` | Hardware frame counter (FlyCapture rolls over at 32-bit) |
 
@@ -190,7 +190,7 @@ df = preprocess_camera_csv(
 )
 # df["timestamp_s"]:   unwrapped monotonic timestamps
 # df["frame_counter"]: unwrapped frame counter
-# df["gpio_state"]:    line status bitmask (barcode on bit 31, FlyCapture)
+# df["gpio_state"]:    line status bitmask (barcode: bit 31 FlyCapture, bit 0 Spinnaker)
 
 drops = detect_dropped_frames(df, expected_fps=60.0)
 ```
@@ -212,7 +212,7 @@ from ttl_barcoder import BarcodeConfig
 from msw_flir_bonsai.alignment import extract_camera_barcodes, align_barcodes
 
 config = BarcodeConfig(bit_duration_ms=100, init_duration_ms=100)  # as sent
-cam_barcodes = extract_camera_barcodes(df, config, line_bit=31)  # [(time_s, value), ...]
+cam_barcodes = extract_camera_barcodes(df, config, driver="flycap")  # [(time_s, value), ...]
 bpod_barcodes = [...]                               # from Bpod session data
 offset_s = align_barcodes(bpod_barcodes, cam_barcodes)
 df["timestamp_bpod"] = df["timestamp_s"] + offset_s

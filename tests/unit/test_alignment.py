@@ -205,3 +205,60 @@ class TestAlignTtlEdges:
         bpod_times = [1.0]
         with pytest.raises(ValueError, match="only"):
             align_ttl_edges(df, bpod_times, min_matches=5)
+
+
+# ---------------------------------------------------------------------------
+# Line bit per driver
+
+# Spinnaker ExposureEndLineStatusAll on a Blackfly S: idle 0xc, 0xd with Line0 high.
+_SPIN_LOW = 0xC
+_SPIN_HIGH = 0xD
+
+
+def _spinnaker(df: pd.DataFrame) -> pd.DataFrame:
+    """The same line levels as a Spinnaker camera reports them (bit 0)."""
+    out = df.copy()
+    out["gpio_state"] = [
+        _SPIN_HIGH if w == _HIGH else _SPIN_LOW for w in df["gpio_state"]
+    ]
+    return out
+
+
+class TestLineBitByDriver:
+    config = BarcodeConfig(bit_duration_ms=100.0, init_duration_ms=100.0)
+
+    def _flycap_df(self) -> pd.DataFrame:
+        return _sampled(self.config, _VALUES[:2], [2.0, 12.0], 60.0, 1200)
+
+    def test_spinnaker_driver_reads_bit_0(self) -> None:
+        df = _spinnaker(self._flycap_df())
+        assert extract_camera_barcodes(df, self.config) == []  # FlyCapture bit 31
+        found = extract_camera_barcodes(df, self.config, driver="spinnaker")
+        assert [v for _, v in found] == _VALUES[:2]
+
+    def test_explicit_line_bit_wins(self) -> None:
+        df = _spinnaker(self._flycap_df())
+        found = extract_camera_barcodes(df, self.config, line_bit=0, driver="flycap")
+        assert [v for _, v in found] == _VALUES[:2]
+
+    def test_loaded_camera_brings_its_driver(self) -> None:
+        from msw_flir_bonsai.readers.session import FlirCamera
+
+        cam = FlirCamera(
+            label="top.0",
+            frames=_spinnaker(self._flycap_df()),
+            metadata={"driver": "spinnaker"},
+        )
+        assert [v for _, v in extract_camera_barcodes(cam, self.config)] == _VALUES[:2]
+
+    def test_unknown_driver_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="unknown driver"):
+            extract_camera_barcodes(self._flycap_df(), self.config, driver="usb")
+
+    def test_ttl_edges_on_spinnaker(self) -> None:
+        ts = [i / 60 for i in range(3600)]
+        trials = [5.0 + 4.0 * k for k in range(12)]
+        level = [int(any(t0 <= t < t0 + 0.1 for t0 in trials)) for t in ts]
+        df = _spinnaker(_make_df(ts, level))
+        offset = align_ttl_edges(df, [t + 2.5 for t in trials], driver="spinnaker")
+        assert offset == pytest.approx(2.5, abs=0.05)
