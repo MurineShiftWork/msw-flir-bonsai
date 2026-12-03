@@ -884,10 +884,13 @@ used by the Python runner.</p>
 </tbody>
 </table>
 <div class="admonition note">
-<p class="admonition-title">Spinnaker frame rate</p>
-<p>The Spinnaker workflow has no <code>cam1fps</code> externalized property: the frame rate
-is not settable via CLI <code>-p</code>.  Set it directly in the Bonsai workflow XML
-(open in the Bonsai editor, find the SpinnakerCapture node, set <code>AcquisitionFrameRate</code>).</p>
+<p class="admonition-title">Spinnaker camera settings</p>
+<p>The Spinnaker workflow has no <code>cam1fps</code>, <code>cam1ts</code> or <code>cam1framecounter</code> properties:
+<code>SpinnakerCapture</code> exposes only <code>Index</code>, <code>SerialNumber</code> and <code>ColorProcessing</code>. Set the frame
+rate, exposure and gain on the camera with SpinView and save them as the camera's default
+user set, which the camera loads at power-on. The metadata CSV reads chunk data (line
+status, timestamp, frame ID): enable chunk mode and these three chunks in the same user set.
+It needs Bonsai.Spinnaker 0.10 or newer.</p>
 </div>
 <p>The <code>BonsaiCameraRunner._build_cmd()</code> method assembles these into the subprocess
 command automatically.</p>
