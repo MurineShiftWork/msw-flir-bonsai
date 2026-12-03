@@ -933,7 +933,8 @@ nanoseconds are divided by 1e9.</p>
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="c1"># df columns: frame_index, gpio_state, timestamp_raw, frame_counter, timestamp_s</span>
 </code></pre></div>
 <p><code>gpio_state</code> is the bitmask of all camera lines. Read one line with
-<code>line_state(df["gpio_state"], bit)</code>; the FlyCapture barcode input is bit 31.</p>
+<code>line_state(df["gpio_state"], bit)</code>; the barcode input is bit 31 on FlyCapture and bit 0
+(Line0) on Spinnaker (<code>barcode_line_bit(driver)</code>).</p>
 <h3 id="detect-dropped-frames">Detect dropped frames<a class="headerlink" href="#detect-dropped-frames" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">msw_flir_bonsai.timestamps</span><span class="w"> </span><span class="kn">import</span> <span class="n">detect_dropped_frames</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
@@ -943,9 +944,11 @@ nanoseconds are divided by 1e9.</p>
 </code></pre></div>
 <hr />
 <h2 id="aligning-camera-timestamps-to-bpod">Aligning camera timestamps to Bpod<a class="headerlink" href="#aligning-camera-timestamps-to-bpod" title="Permanent link">&para;</a></h2>
-<p>Both functions read one line of <code>gpio_state</code>, chosen by <code>line_bit</code> (default 31,
-the FlyCapture barcode input). The Spinnaker line bit depends on the wiring:
-confirm it on a recording and pass it explicitly.</p>
+<p>Both functions read one line of <code>gpio_state</code>. By default it is the barcode input of the
+camera's driver: bit 31 on FlyCapture, bit 0 (Line0) on Spinnaker. A camera from
+<code>load_session(..., load=True)</code> brings its driver from its <code>.camera.json</code>; for a DataFrame
+pass <code>driver="spinnaker"</code> (without it FlyCapture is assumed, as for recordings made before
+the metadata file). <code>line_bit</code> selects another line.</p>
 <h3 id="barcode-alignment">Barcode alignment<a class="headerlink" href="#barcode-alignment" title="Permanent link">&para;</a></h3>
 <p>The camera must decode with the settings Bpod sent the barcodes with (the session's
 <code>barcodes:</code>, or the task's barcode settings). Bits need about three frames: 100 ms bits
@@ -954,7 +957,7 @@ for a 60 fps camera. Shorter bits are refused with a warning.</p>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">msw_flir_bonsai.alignment</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_camera_barcodes</span><span class="p">,</span> <span class="n">align_barcodes</span>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
 <a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">config</span> <span class="o">=</span> <span class="n">BarcodeConfig</span><span class="p">(</span><span class="n">bit_duration_ms</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">init_duration_ms</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">cam_barcodes</span> <span class="o">=</span> <span class="n">extract_camera_barcodes</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">line_bit</span><span class="o">=</span><span class="mi">31</span><span class="p">)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">cam_barcodes</span> <span class="o">=</span> <span class="n">extract_camera_barcodes</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">driver</span><span class="o">=</span><span class="s2">"flycap"</span><span class="p">)</span>
 <a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="c1"># bpod_barcodes: list of (time_s, barcode_int) from Bpod BNC events</span>
 <a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">offset_s</span> <span class="o">=</span> <span class="n">align_barcodes</span><span class="p">(</span><span class="n">bpod_barcodes</span><span class="p">,</span> <span class="n">cam_barcodes</span><span class="p">,</span> <span class="n">max_hamming</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 <a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
@@ -964,7 +967,7 @@ for a 60 fps camera. Shorter bits are refused with a warning.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">msw_flir_bonsai.alignment</span><span class="w"> </span><span class="kn">import</span> <span class="n">align_ttl_edges</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="c1"># bpod_trial_times: list of trial-start times in Bpod clock</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">offset_s</span> <span class="o">=</span> <span class="n">align_ttl_edges</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">bpod_trial_times</span><span class="p">,</span> <span class="n">line_bit</span><span class="o">=</span><span class="mi">31</span><span class="p">)</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">offset_s</span> <span class="o">=</span> <span class="n">align_ttl_edges</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">bpod_trial_times</span><span class="p">,</span> <span class="n">driver</span><span class="o">=</span><span class="s2">"flycap"</span><span class="p">)</span>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">df</span><span class="p">[</span><span class="s2">"bpod_time"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"timestamp_s"</span><span class="p">]</span> <span class="o">+</span> <span class="n">offset_s</span>
 </code></pre></div>
 
