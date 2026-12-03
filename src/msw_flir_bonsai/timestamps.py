@@ -12,7 +12,8 @@ in the order of the workflow's ``MemberSelector``:
   ``ChunkData.FrameID``.
 
 ``gpio_state`` is a bitmask of all camera lines, not a 0/1 level: select one
-line with ``line_state`` (FlyCapture barcode input: bit 31).
+line with ``line_state``. The barcode input is bit 31 on FlyCapture and bit 0
+(Line0) on Spinnaker; ``barcode_line_bit`` gives it per driver.
 
 ``timestamp_raw`` is decoded per driver into ``timestamp_s``:
 
@@ -38,6 +39,14 @@ CSV_COLUMNS: tuple[str, str, str] = ("gpio_state", "timestamp_raw", "frame_count
 
 #: Line bit carrying the barcode/TTL input on the FlyCapture rigs.
 FLYCAP_BARCODE_LINE_BIT: int = 31
+#: Spinnaker: the barcode input is Line0, bit 0 of ``ExposureEndLineStatusAll``
+#: (idle 0xc, 0xd while the line is high on a Blackfly S).
+SPINNAKER_BARCODE_LINE_BIT: int = 0
+
+BARCODE_LINE_BITS: dict[str, int] = {
+    "flycap": FLYCAP_BARCODE_LINE_BIT,
+    "spinnaker": SPINNAKER_BARCODE_LINE_BIT,
+}
 
 # FlyCapture embedded timestamp: seconds field rolls over every 128 s.
 _FLYCAP_TS_CYCLE_S: float = 128.0
@@ -121,14 +130,19 @@ def decode_timestamps(raw: np.ndarray, driver: Driver = "flycap") -> np.ndarray:
     return np.asarray(raw, dtype=np.uint64).astype(float) / 1e9
 
 
+def barcode_line_bit(driver: str) -> int:
+    """The ``gpio_state`` bit of the barcode/TTL input for ``driver``."""
+    _check_driver(driver)
+    return BARCODE_LINE_BITS[driver]
+
+
 def line_state(gpio: np.ndarray | pd.Series, bit: int) -> np.ndarray:
     """Return the 0/1 level of one line from the ``gpio_state`` bitmask.
 
     Args:
         gpio: Raw line status words.
-        bit: Line bit to extract (FlyCapture barcode input: 31). The Spinnaker
-            ``ExposureEndLineStatusAll`` bit depends on the wiring and must be
-            confirmed on a recording.
+        bit: Line bit to extract (barcode input: 31 on FlyCapture, 0 on
+            Spinnaker; see ``barcode_line_bit``).
 
     Returns:
         Integer array of 0/1.

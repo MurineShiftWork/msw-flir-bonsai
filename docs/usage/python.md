@@ -98,7 +98,8 @@ df = preprocess_camera_csv(
 ```
 
 `gpio_state` is the bitmask of all camera lines. Read one line with
-`line_state(df["gpio_state"], bit)`; the FlyCapture barcode input is bit 31.
+`line_state(df["gpio_state"], bit)`; the barcode input is bit 31 on FlyCapture and bit 0
+(Line0) on Spinnaker (`barcode_line_bit(driver)`).
 
 ### Detect dropped frames
 
@@ -114,9 +115,11 @@ print(f"{n_dropped} dropped frames")
 
 ## Aligning camera timestamps to Bpod
 
-Both functions read one line of `gpio_state`, chosen by `line_bit` (default 31,
-the FlyCapture barcode input). The Spinnaker line bit depends on the wiring:
-confirm it on a recording and pass it explicitly.
+Both functions read one line of `gpio_state`. By default it is the barcode input of the
+camera's driver: bit 31 on FlyCapture, bit 0 (Line0) on Spinnaker. A camera from
+`load_session(..., load=True)` brings its driver from its `.camera.json`; for a DataFrame
+pass `driver="spinnaker"` (without it FlyCapture is assumed, as for recordings made before
+the metadata file). `line_bit` selects another line.
 
 ### Barcode alignment
 
@@ -129,7 +132,7 @@ from ttl_barcoder import BarcodeConfig
 from msw_flir_bonsai.alignment import extract_camera_barcodes, align_barcodes
 
 config = BarcodeConfig(bit_duration_ms=100, init_duration_ms=100)
-cam_barcodes = extract_camera_barcodes(df, config, line_bit=31)
+cam_barcodes = extract_camera_barcodes(df, config, driver="flycap")
 # bpod_barcodes: list of (time_s, barcode_int) from Bpod BNC events
 offset_s = align_barcodes(bpod_barcodes, cam_barcodes, max_hamming=2)
 
@@ -142,6 +145,6 @@ df["bpod_time"] = df["timestamp_s"] + offset_s
 from msw_flir_bonsai.alignment import align_ttl_edges
 
 # bpod_trial_times: list of trial-start times in Bpod clock
-offset_s = align_ttl_edges(df, bpod_trial_times, line_bit=31)
+offset_s = align_ttl_edges(df, bpod_trial_times, driver="flycap")
 df["bpod_time"] = df["timestamp_s"] + offset_s
 ```

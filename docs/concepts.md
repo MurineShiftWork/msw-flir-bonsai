@@ -50,7 +50,7 @@ the value as a named argument.
 
 `alignment.py` provides barcode and TTL-based alignment between camera timestamps and
 behaviour event times. `extract_camera_barcodes()` decodes the Bpod barcodes on a camera
-GPIO line (`line_bit`, 31 on FlyCapture) with ttl-barcoder's stream decoder, given the
+GPIO line (`line_bit`: by default bit 31 on FlyCapture, bit 0 (Line0) on Spinnaker) with ttl-barcoder's stream decoder, given the
 settings they were sent with. The line is sampled once per frame: a barcode starts half a
 frame before its first high frame, the init/end framing is checked only when the init
 pulses span two frames, and bits shorter than three frames are refused with a warning
