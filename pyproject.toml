@@ -16,7 +16,8 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "msw-plugin-api>=0.4.0",
+    "msw-plugin-api>=0.7.0a2",
+    "pydantic>=2",
     "numpy",
     "pandas",
     "ttl-barcoder>=0.6.0",
@@ -31,6 +32,9 @@ flir = "msw_flir_bonsai.cli:register"
 
 [project.entry-points."msw.camera"]
 flir_bonsai = "msw_flir_bonsai.msw:FlirBonsaiBackend"
+
+[project.entry-points."msw.config_sections"]
+flir_bonsai = "msw_flir_bonsai.config:CLAIMS"
 
 [project.urls]
 Homepage = "https://github.com/MurineShiftWork/msw-flir-bonsai"
