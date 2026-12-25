@@ -2,10 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ft/config-v3]
     tags-ignore: ["v*"]   # tag pushes are handled by release.yml
   pull_request:
-    branches: [main]
+    branches: [main, ft/config-v3]
 
 permissions:
   contents: read

@@ -145,6 +145,9 @@ cameras:
   `n_cameras` (cameras `cam0..` when no units are listed). Per camera: `index` and the
   optional serial as `hw_id`. Unknown keys, and a `Bonsai.exe` that does not resolve,
   are a configuration error.
+- **Config claim:** with schema 3 configs the package also claims the `settings` of
+  every `flir_bonsai` group in a camera device (`msw.config_sections` entry point,
+  `msw_flir_bonsai.config`), so the same keys are checked when the config loads.
 - **Preflight** reports every camera `failed` (`bonsai_not_found`) when `Bonsai.exe`
   has gone since configuration. It probes the connected cameras. A camera whose serial is not connected,
   or which has no camera left, is `missing` and never launched; FlyCapture launches
